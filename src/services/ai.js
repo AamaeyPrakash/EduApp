@@ -26,14 +26,14 @@ function callTutorFunction(payload) {
     );
   }
   return functions
-    .createExecution(
-      config.aiFunctionId,
-      JSON.stringify(payload),
-      false,
-      '/',
-      'POST',
-      { 'content-type': 'application/json' },
-    )
+    .createExecution({
+      functionId: config.aiFunctionId,
+      body: JSON.stringify(payload),
+      async: false,
+      xpath: '/',
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+    })
     .then(readExecution);
 }
 

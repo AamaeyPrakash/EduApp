@@ -234,7 +234,7 @@ const useStyles = makeStyles(theme => ({
     zIndex: 10,
   },
   barBackground: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: theme.colors.background,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: theme.colors.separator,

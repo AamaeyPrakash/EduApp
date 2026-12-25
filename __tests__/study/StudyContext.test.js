@@ -41,7 +41,7 @@ beforeEach(() => {
     });
   account.get.mockResolvedValue(USER);
   tablesDB.getRow.mockResolvedValue(PROFILE);
-  account.updatePrefs.mockImplementation(async prefs => ({ ...USER, prefs }));
+  account.updatePrefs.mockImplementation(async ({ prefs }) => ({ ...USER, prefs }));
 });
 
 afterEach(() => {
@@ -77,7 +77,7 @@ it('saves answers once marking pauses, not on every tap', async () => {
   });
 
   expect(account.updatePrefs).toHaveBeenCalledTimes(1);
-  const { study } = account.updatePrefs.mock.calls[0][0];
+  const { study } = account.updatePrefs.mock.calls[0][0].prefs;
   expect(Object.keys(study.q).sort()).toEqual([first.id, second.id].sort());
   expect(study.b).toEqual([second.id]);
 });
@@ -111,7 +111,7 @@ it('keeps unsaved answers after a failed save and retries later', async () => {
 
   expect(account.updatePrefs).toHaveBeenCalledTimes(2);
   expect(result.current.study.saveFailed).toBe(false);
-  expect(account.updatePrefs.mock.calls[1][0].study.q[first.id]).toBeDefined();
+  expect(account.updatePrefs.mock.calls[1][0].prefs.study.q[first.id]).toBeDefined();
 });
 
 it('flush saves pending answers immediately (used before logging out)', async () => {

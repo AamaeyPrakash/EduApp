@@ -100,10 +100,10 @@ describe('signing in', () => {
 
     expect(await screen.findByText(/, Sam$/)).toBeOnTheScreen();
     expect(screen.getByText('Mathematics AA')).toBeOnTheScreen();
-    expect(account.createEmailPasswordSession).toHaveBeenCalledWith(
-      'sam@example.com',
-      'secret123',
-    );
+    expect(account.createEmailPasswordSession).toHaveBeenCalledWith({
+      email: 'sam@example.com',
+      password: 'secret123',
+    });
   });
 
   it('explains a wrong password', async () => {
@@ -186,7 +186,7 @@ describe('studying', () => {
 
   it('quizzes one question at a time and saves the results', async () => {
     startSignedIn();
-    mocked(account.updatePrefs).mockImplementation(async prefs => ({
+    mocked(account.updatePrefs).mockImplementation(async ({ prefs }) => ({
       ...USER,
       prefs,
     }));
@@ -228,7 +228,7 @@ describe('studying', () => {
       await screen.findByText('You have been signed out.'),
     ).toBeOnTheScreen();
     const [first, second] = sets.questions;
-    const saved = mocked(account.updatePrefs).mock.calls.at(-1)[0];
+    const saved = mocked(account.updatePrefs).mock.calls.at(-1)[0].prefs;
     expect(saved.study.q[first.id][0]).toBeGreaterThan(0);
     expect(saved.study.q[second.id][0]).toBe(0);
     expect(saved.study.l).toEqual(['cbse', 'Sets']);
@@ -395,7 +395,7 @@ describe('AI tutor', () => {
 
     expect(await screen.findByLabelText('Message')).toBeOnTheScreen();
     expect(account.updatePrefs).toHaveBeenCalledWith({
-      aiConsentAt: expect.any(String),
+      prefs: { aiConsentAt: expect.any(String) },
     });
     expect(functions.createExecution).not.toHaveBeenCalled();
   });
@@ -416,7 +416,7 @@ describe('AI tutor', () => {
     await fireEvent.press(screen.getByLabelText('Send message'));
 
     expect(await screen.findByText('Two plus two is four.')).toBeOnTheScreen();
-    const [functionId, body] = mocked(functions.createExecution).mock.calls[0];
+    const [{ functionId, body }] = mocked(functions.createExecution).mock.calls[0];
     expect(functionId).toBe('ask-ai');
     expect(JSON.parse(body)).toEqual({
       messages: [{ role: 'user', content: 'What is 2+2?' }],
@@ -446,7 +446,7 @@ describe('AI tutor', () => {
 
     expect(await screen.findByText('Reported - thank you')).toBeOnTheScreen();
     expect(
-      JSON.parse(mocked(functions.createExecution).mock.calls[1][1]),
+      JSON.parse(mocked(functions.createExecution).mock.calls[1][0].body),
     ).toEqual({ report: { question: 'Hi', reply: 'A strange answer.' } });
   });
 
@@ -475,7 +475,7 @@ describe('AI tutor', () => {
     expect(
       await screen.findByText('Start by substituting S.'),
     ).toBeOnTheScreen();
-    const body = JSON.parse(mocked(functions.createExecution).mock.calls[0][1]);
+    const body = JSON.parse(mocked(functions.createExecution).mock.calls[0][0].body);
     expect(body.messages).toEqual([
       {
         role: 'user',
@@ -504,7 +504,7 @@ describe('AI tutor', () => {
     );
 
     expect(await screen.findByText('Sets are collections.')).toBeOnTheScreen();
-    const body = JSON.parse(mocked(functions.createExecution).mock.calls[0][1]);
+    const body = JSON.parse(mocked(functions.createExecution).mock.calls[0][0].body);
     expect(body.messages[0].content).toMatch(
       /^Give me a short overview of Sets \(CBSE Maths\)/,
     );
@@ -534,7 +534,7 @@ describe('AI tutor', () => {
     expect(screen.queryByText('Try again')).toBeNull();
     const calls = mocked(functions.createExecution).mock.calls;
     expect(calls).toHaveLength(2);
-    expect(JSON.parse(calls[1][1]).messages).toEqual([
+    expect(JSON.parse(calls[1][0].body).messages).toEqual([
       { role: 'user', content: 'Hi' },
     ]);
   });
@@ -591,14 +591,14 @@ describe('profile', () => {
     expect(
       await screen.findByText('Your account and its data have been deleted.'),
     ).toBeOnTheScreen();
-    expect(functions.createExecution).toHaveBeenCalledWith(
-      'delete-account',
-      '',
-      false,
-      '/',
-      'POST',
-      { 'content-type': 'application/json' },
-    );
+    expect(functions.createExecution).toHaveBeenCalledWith({
+      functionId: 'delete-account',
+      body: '',
+      async: false,
+      xpath: '/',
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+    });
   });
 
   it('asks for missing details before entering the app', async () => {

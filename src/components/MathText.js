@@ -1,5 +1,5 @@
-import React, { Component, useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { Component, useMemo, useState } from 'react';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { type, useTheme } from '../theme';
 import { parseMathContent } from '../lib/mathContent';
 import { texToSpeech } from '../lib/mathSpeech';
@@ -16,9 +16,39 @@ const LEADING_PUNCTUATION = /^[,.;:!?)\]]+\s*/;
 const spokenLine = tokens =>
   tokens
     .map(token =>
-      token.type === 'math' ? texToSpeech(token.value) : token.value,
+      token.type === 'math'
+        ? `${token.continues ? ' ' : ''}${texToSpeech(token.value)}`
+        : token.value,
     )
     .join('');
+
+// How far the text baseline sits below the middle of a line, which MathView needs to
+// line formulas up with the words. It only depends on the text style and font scale,
+// so one measurement serves every line that shares them.
+const baselines = new Map();
+
+function useTextBaseline(textStyle) {
+  const { fontScale } = useWindowDimensions();
+  const key = `${fontScale} ${JSON.stringify(
+    StyleSheet.flatten(textStyle) ?? null,
+  )}`;
+  const [, setMeasured] = useState(null);
+  const baseline = baselines.get(key);
+  const onTextLayout =
+    baseline === undefined
+      ? ({ nativeEvent }) => {
+          const line = nativeEvent.lines[0];
+          if (line) {
+            // Both platforms report ascender and descender as the baseline's
+            // distance from the top and the bottom of the line.
+            const value = (line.ascender - line.descender) / 2;
+            baselines.set(key, value);
+            setMeasured(value);
+          }
+        }
+      : undefined;
+  return [baseline, onTextLayout];
+}
 
 // If anything goes wrong while drawing formulas, show the raw text instead of crashing
 // the whole screen.
@@ -41,6 +71,8 @@ class MathErrorBoundary extends Component {
 }
 
 function Line({ tokens, textStyle, color }) {
+  const [baseline, onTextLayout] = useTextBaseline(textStyle);
+  const { fontScale } = useWindowDimensions();
   if (tokens.length === 0) {
     return <View style={styles.paragraphGap} />;
   }
@@ -51,6 +83,17 @@ function Line({ tokens, textStyle, color }) {
       </Text>
     );
   }
+  // A formula takes up at least a line of text, so lines of formulas are spaced like
+  // lines of words. Text line heights grow with the system text size.
+  const { lineHeight } = StyleSheet.flatten([styles.text, textStyle]);
+  const slot = lineHeight ? { minHeight: lineHeight * fontScale } : null;
+  // The first word on the line takes the baseline measurement, if one is needed.
+  let measure = onTextLayout;
+  const takeMeasure = () => {
+    const handler = measure;
+    measure = undefined;
+    return handler;
+  };
   const items = [];
   let carried = '';
   tokens.forEach((token, tokenIndex) => {
@@ -60,11 +103,18 @@ function Line({ tokens, textStyle, color }) {
         next?.type === 'text'
           ? next.value.match(LEADING_PUNCTUATION)?.[0]
           : null;
+      // Pieces of one split formula sit together, spaced by TeX itself, and
+      // punctuation sits straight after its formula.
       const formula = (
         <MathView
           key={`math-${tokenIndex}`}
           math={token.value}
-          style={styles.inlineMath}
+          baseline={baseline}
+          style={[
+            styles.inlineMath,
+            token.continues && styles.joinedBefore,
+            (next?.continues || punctuation) && styles.joinedAfter,
+          ]}
         />
       );
       if (punctuation) {
@@ -72,13 +122,20 @@ function Line({ tokens, textStyle, color }) {
         items.push(
           <View key={`math-${tokenIndex}`} style={styles.attached}>
             {formula}
-            <Text style={[styles.text, { color }, textStyle]}>
+            <Text
+              style={[styles.text, { color }, textStyle]}
+              onTextLayout={takeMeasure()}
+            >
               {punctuation}
             </Text>
           </View>,
         );
       } else {
-        items.push(formula);
+        items.push(
+          <View key={`math-${tokenIndex}`} style={[styles.slot, slot]}>
+            {formula}
+          </View>,
+        );
       }
       return;
     }
@@ -89,6 +146,7 @@ function Line({ tokens, textStyle, color }) {
         <Text
           key={`text-${tokenIndex}-${wordIndex}`}
           style={[styles.text, { color }, textStyle]}
+          onTextLayout={takeMeasure()}
         >
           {word}
         </Text>,
@@ -158,6 +216,16 @@ const styles = StyleSheet.create({
   },
   inlineMath: {
     marginHorizontal: 2,
+  },
+  joinedBefore: {
+    marginLeft: 0,
+  },
+  joinedAfter: {
+    marginRight: 0,
+  },
+  slot: {
+    justifyContent: 'center',
+    maxWidth: '100%',
   },
   attached: {
     flexDirection: 'row',

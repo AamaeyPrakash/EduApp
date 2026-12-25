@@ -146,10 +146,10 @@ describe('signIn', () => {
 
     await act(() => result.current.signIn('  Sam@Example.com ', 'secret123'));
 
-    expect(account.createEmailPasswordSession).toHaveBeenCalledWith(
-      'sam@example.com',
-      'secret123',
-    );
+    expect(account.createEmailPasswordSession).toHaveBeenCalledWith({
+      email: 'sam@example.com',
+      password: 'secret123',
+    });
     expect(result.current.status).toBe(AUTH_STATUS.SIGNED_IN);
     expect(result.current.profile).toEqual(PROFILE);
   });
@@ -165,7 +165,7 @@ describe('signIn', () => {
 
     await act(() => result.current.signIn('sam@example.com', 'secret123'));
 
-    expect(account.deleteSession).toHaveBeenCalledWith('current');
+    expect(account.deleteSession).toHaveBeenCalledWith({ sessionId: 'current' });
     expect(account.createEmailPasswordSession).toHaveBeenCalledTimes(2);
     expect(result.current.status).toBe(AUTH_STATUS.SIGNED_IN);
   });
@@ -193,16 +193,16 @@ describe('signUp', () => {
 
     await act(() => result.current.signUp(SIGN_UP_DETAILS));
 
-    expect(account.create).toHaveBeenCalledWith(
-      'generated-id',
-      'sam@example.com',
-      'secret123',
-      'Sam Lee',
-    );
-    expect(account.createEmailPasswordSession).toHaveBeenCalledWith(
-      'sam@example.com',
-      'secret123',
-    );
+    expect(account.create).toHaveBeenCalledWith({
+      userId: 'generated-id',
+      email: 'sam@example.com',
+      password: 'secret123',
+      name: 'Sam Lee',
+    });
+    expect(account.createEmailPasswordSession).toHaveBeenCalledWith({
+      email: 'sam@example.com',
+      password: 'secret123',
+    });
     expect(tablesDB.createRow).toHaveBeenCalledWith({
       databaseId: 'db',
       tableId: 'profiles',
@@ -313,7 +313,7 @@ describe('signOut', () => {
 
     await act(() => result.current.signOut());
 
-    expect(account.deleteSession).toHaveBeenCalledWith('current');
+    expect(account.deleteSession).toHaveBeenCalledWith({ sessionId: 'current' });
     expect(result.current.status).toBe(AUTH_STATUS.SIGNED_OUT);
     expect(result.current.notice).toBe(NOTICES.signedOut);
   });
@@ -348,14 +348,14 @@ describe('deleteAccount', () => {
 
     await act(() => result.current.deleteAccount());
 
-    expect(functions.createExecution).toHaveBeenCalledWith(
-      'delete-account',
-      '',
-      false,
-      '/',
-      'POST',
-      { 'content-type': 'application/json' },
-    );
+    expect(functions.createExecution).toHaveBeenCalledWith({
+      functionId: 'delete-account',
+      body: '',
+      async: false,
+      xpath: '/',
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+    });
     expect(result.current.status).toBe(AUTH_STATUS.SIGNED_OUT);
     expect(result.current.notice).toBe(NOTICES.accountDeleted);
   });
@@ -391,10 +391,10 @@ describe('requestPasswordReset', () => {
 
     await act(() => result.current.requestPasswordReset(' Sam@Example.com'));
 
-    expect(account.createRecovery).toHaveBeenCalledWith(
-      'sam@example.com',
-      'https://example.com/reset',
-    );
+    expect(account.createRecovery).toHaveBeenCalledWith({
+      email: 'sam@example.com',
+      url: 'https://example.com/reset',
+    });
   });
 
   it('does not reveal whether an email is registered', async () => {
@@ -453,12 +453,12 @@ describe('grantAiConsent', () => {
   it('stores the consent in the account preferences', async () => {
     const result = await renderSignedIn();
     expect(result.current.hasAiConsent).toBe(false);
-    account.updatePrefs.mockImplementation(async prefs => ({ ...USER, prefs }));
+    account.updatePrefs.mockImplementation(async ({ prefs }) => ({ ...USER, prefs }));
 
     await act(() => result.current.grantAiConsent());
 
     expect(account.updatePrefs).toHaveBeenCalledWith({
-      aiConsentAt: expect.any(String),
+      prefs: { aiConsentAt: expect.any(String) },
     });
     expect(result.current.hasAiConsent).toBe(true);
   });
@@ -470,13 +470,12 @@ describe('grantAiConsent', () => {
     await waitFor(() =>
       expect(result.current.profileStatus).toBe(PROFILE_STATUS.READY),
     );
-    account.updatePrefs.mockImplementation(async prefs => ({ ...USER, prefs }));
+    account.updatePrefs.mockImplementation(async ({ prefs }) => ({ ...USER, prefs }));
 
     await act(() => result.current.grantAiConsent());
 
     expect(account.updatePrefs).toHaveBeenCalledWith({
-      theme: 'dark',
-      aiConsentAt: expect.any(String),
+      prefs: { theme: 'dark', aiConsentAt: expect.any(String) },
     });
   });
 });
@@ -486,7 +485,7 @@ describe('updatePrefs', () => {
     const result = await renderSignedIn();
     const resolvers = [];
     account.updatePrefs.mockImplementation(
-      prefs =>
+      ({ prefs }) =>
         new Promise(resolve =>
           resolvers.push(() => resolve({ ...USER, prefs })),
         ),
@@ -510,8 +509,7 @@ describe('updatePrefs', () => {
     });
 
     expect(account.updatePrefs).toHaveBeenLastCalledWith({
-      study: { b: ['a1'] },
-      aiConsentAt: 'now',
+      prefs: { study: { b: ['a1'] }, aiConsentAt: 'now' },
     });
     expect(result.current.user.prefs).toEqual({
       study: { b: ['a1'] },
@@ -523,13 +521,13 @@ describe('updatePrefs', () => {
     const result = await renderSignedIn();
     account.updatePrefs
       .mockRejectedValueOnce(networkError())
-      .mockImplementation(async prefs => ({ ...USER, prefs }));
+      .mockImplementation(async ({ prefs }) => ({ ...USER, prefs }));
 
     await act(async () => {
       await expect(result.current.updatePrefs({ a: 1 })).rejects.toThrow();
     });
     await act(() => result.current.updatePrefs({ b: 2 }));
 
-    expect(account.updatePrefs).toHaveBeenLastCalledWith({ b: 2 });
+    expect(account.updatePrefs).toHaveBeenLastCalledWith({ prefs: { b: 2 } });
   });
 });

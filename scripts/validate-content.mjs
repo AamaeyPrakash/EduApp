@@ -2,6 +2,7 @@
 // Checks the bundled question data the way the app renders it:
 //   - every question has the fields the screens need
 //   - every $...$ / $$...$$ formula parses with MathJax (the renderer the app uses)
+//   - inline formulas fit a small phone screen once the app has split them
 //   - no TeX or JSON-escape debris is left in the plain text around formulas
 // Usage: npm run validate:content   (exits with code 1 when errors are found)
 
@@ -23,7 +24,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = file =>
   JSON.parse(readFileSync(join(root, 'src/mathTopics', file), 'utf8'));
 
-RegisterHTMLHandler(liteAdaptor());
+const adaptor = liteAdaptor();
+RegisterHTMLHandler(adaptor);
 let texError = null;
 const tex = new TeX({
   packages: AllPackages,
@@ -37,19 +39,33 @@ const document = mathjax.document('', {
   OutputJax: new SVG({ fontCache: 'none' }),
 });
 
-function texProblem(math, display) {
+// Sizes as MathView draws formulas (17 pt text, ex half an em) on a 360 dp phone, where
+// formulas wider than the screen minus MathView's NARROWEST_INSET scroll sideways.
+const EM = 17;
+const EX = EM / 2;
+const PHONE_WIDTH = 360;
+const FITS_IN = PHONE_WIDTH - 96;
+
+// Returns { problem } when MathJax can't parse the formula, otherwise { width } in dp.
+function renderFormula(math, display) {
   texError = null;
+  let node;
   try {
-    document.convert(math, { display });
+    node = document.convert(math, { display, em: EM, ex: EX });
   } catch (error) {
-    return error.message;
+    return { problem: error.message };
   }
-  return texError ? texError.message : null;
+  if (texError) {
+    return { problem: texError.message };
+  }
+  const width = parseFloat(adaptor.getAttribute(adaptor.firstChild(node), 'width'));
+  return { width: width * EX };
 }
 
 const errors = [];
 const warnings = [];
 let formulaCount = 0;
+let scrollingDisplays = 0;
 
 // eslint-disable-next-line no-control-regex -- finding these is the point
 const CONTROL_CHARACTERS = /[\x00-\x08\x0b\x0c\x0e-\x1f\r\t]/;
@@ -82,9 +98,17 @@ function checkContent(where, content) {
             .map(token => [token.value, false]);
     for (const [math, display] of formulas) {
       formulaCount += 1;
-      const problem = texProblem(math, display);
+      const { problem, width } = renderFormula(math, display);
       if (problem) {
         errors.push(`${where}: ${problem} in "${math.slice(0, 80)}"`);
+      } else if (width > FITS_IN && display) {
+        scrollingDisplays += 1;
+      } else if (width > FITS_IN) {
+        warnings.push(
+          `${where}: inline formula is ${Math.round(width)} dp wide and scrolls ` +
+            `sideways on a ${PHONE_WIDTH} dp phone; split it or use $$...$$: ` +
+            `"${math.slice(0, 80)}"`,
+        );
       }
       if (DOUBLE_ESCAPED.test(math)) {
         errors.push(`${where}: double-escaped TeX in "${math.slice(0, 80)}"`);
@@ -174,4 +198,10 @@ console.log(
   `\nChecked ${cbse.length} CBSE questions and ${formulaCount} formulas: ` +
     `${errors.length} error(s), ${warnings.length} warning(s).`,
 );
+if (scrollingDisplays > 0) {
+  console.log(
+    `${scrollingDisplays} display formulas are wider than a ${PHONE_WIDTH} dp ` +
+      'phone and scroll sideways there.',
+  );
+}
 process.exitCode = errors.length > 0 ? 1 : 0;

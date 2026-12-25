@@ -73,13 +73,13 @@ function initialState() {
 // Creates an email/password session, replacing any session still active on the device.
 async function createSession(email, password) {
   try {
-    await account.createEmailPasswordSession(email, password);
+    await account.createEmailPasswordSession({ email, password });
   } catch (error) {
     if (error?.type !== 'user_session_already_exists') {
       throw error;
     }
-    await account.deleteSession('current');
-    await account.createEmailPasswordSession(email, password);
+    await account.deleteSession({ sessionId: 'current' });
+    await account.createEmailPasswordSession({ email, password });
   }
 }
 
@@ -189,12 +189,12 @@ export function AuthProvider({ children }) {
   const signUp = useCallback(
     async ({ email, password, ...details }) => {
       const normalizedEmail = normalizeEmail(email);
-      await account.create(
-        ID.unique(),
-        normalizedEmail,
+      await account.create({
+        userId: ID.unique(),
+        email: normalizedEmail,
         password,
-        details.name.trim(),
-      );
+        name: details.name.trim(),
+      });
       let user;
       try {
         await createSession(normalizedEmail, password);
@@ -259,7 +259,7 @@ export function AuthProvider({ children }) {
 
   const signOut = useCallback(async () => {
     try {
-      await account.deleteSession('current');
+      await account.deleteSession({ sessionId: 'current' });
     } catch (error) {
       // 401 means the server had already ended the session; anything else
       // (e.g. no connection) means we couldn't sign out, so let the caller know.
@@ -280,14 +280,14 @@ export function AuthProvider({ children }) {
     }
     let execution;
     try {
-      execution = await functions.createExecution(
-        config.deleteAccountFunctionId,
-        '',
-        false,
-        '/',
-        'POST',
-        { 'content-type': 'application/json' },
-      );
+      execution = await functions.createExecution({
+        functionId: config.deleteAccountFunctionId,
+        body: '',
+        async: false,
+        xpath: '/',
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+      });
     } catch (error) {
       if (isUnauthorizedError(error)) {
         await verifySession();
@@ -311,10 +311,10 @@ export function AuthProvider({ children }) {
       );
     }
     try {
-      await account.createRecovery(
-        normalizeEmail(email),
-        config.passwordResetUrl,
-      );
+      await account.createRecovery({
+        email: normalizeEmail(email),
+        url: config.passwordResetUrl,
+      });
     } catch (error) {
       // Respond the same way whether or not the email has an account, so the
       // form can't be used to find out who is registered.
@@ -346,8 +346,7 @@ export function AuthProvider({ children }) {
         }
         try {
           const updated = await account.updatePrefs({
-            ...(user.prefs || {}),
-            ...changes,
+            prefs: { ...(user.prefs || {}), ...changes },
           });
           if (userRef.current?.$id === user.$id) {
             userRef.current = updated;

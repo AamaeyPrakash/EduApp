@@ -41,14 +41,14 @@ it('sends recent messages to the ask-ai function and returns the reply', async (
   });
 
   expect(reply).toBe('$x = 2$');
-  const [functionId, body, async, path, method] =
-    functions.createExecution.mock.calls[0];
-  expect([functionId, async, path, method]).toEqual([
-    'ask-ai',
-    false,
-    '/',
-    'POST',
-  ]);
+  const [{ body, ...request }] = functions.createExecution.mock.calls[0];
+  expect(request).toEqual({
+    functionId: 'ask-ai',
+    async: false,
+    xpath: '/',
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+  });
   const payload = JSON.parse(body);
   expect(payload.student).toEqual({ board: 'IB', grade: '11' });
   expect(payload.messages).toHaveLength(MAX_HISTORY_MESSAGES);
@@ -103,7 +103,7 @@ describe('reportTutorReply', () => {
 
     await reportTutorReply({ question: 'Q', reply: 'A' });
 
-    expect(JSON.parse(functions.createExecution.mock.calls[0][1])).toEqual({
+    expect(JSON.parse(functions.createExecution.mock.calls[0][0].body)).toEqual({
       report: { question: 'Q', reply: 'A' },
     });
   });
@@ -137,7 +137,7 @@ it('sends the practice question being asked about, cut to the size limits', asyn
     },
   });
 
-  const { question } = JSON.parse(functions.createExecution.mock.calls[0][1]);
+  const { question } = JSON.parse(functions.createExecution.mock.calls[0][0].body);
   expect(question).toEqual({
     course: 'CBSE Maths',
     topic: 'Integrals',
